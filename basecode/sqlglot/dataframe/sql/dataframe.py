@@ -162,6 +162,18 @@ class DataFrame:
         df = self._resolve_pending_hints()
         sequence_id = sequence_id or df.sequence_id
         expression = df.expression.copy()
+        
+        # Ensure all expressions in the SELECT have aliases
+        # This is necessary to avoid "No expression was parsed from ''" error
+        # when expressions like MAX(col) don't have explicit aliases
+        inner_select = expression.find(exp.Select)
+        if inner_select and inner_select.expressions:
+            for i, sel_expr in enumerate(inner_select.expressions):
+                if not sel_expr.alias:
+                    # Generate an alias for expressions without one
+                    alias = sel_expr.name or f"col{i}"
+                    sel_expr.set("alias", exp.TableAlias(this=exp.to_identifier(alias)))
+        
         cte_expression, cte_name = df._create_cte_from_expression(
             expression=expression, sequence_id=sequence_id
         )
