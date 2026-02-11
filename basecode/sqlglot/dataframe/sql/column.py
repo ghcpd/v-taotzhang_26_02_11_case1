@@ -188,7 +188,12 @@ class Column:
 
     @property
     def alias_or_name(self) -> str:
-        return self.expression.alias_or_name
+        alias = self.expression.alias_or_name
+        if alias:
+            return alias
+        # For expressions without aliases, use the SQL representation
+        from sqlglot.dataframe.sql.session import SparkSession
+        return self.expression.sql(dialect=SparkSession().dialect)
 
     @classmethod
     def ensure_literal(cls, value) -> Column:
