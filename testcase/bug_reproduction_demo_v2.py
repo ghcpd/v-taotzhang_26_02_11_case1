@@ -1,7 +1,7 @@
 import os
 import sys
 
-basecode_path = r'c:\Users\v-taotzhang\26_02_11\Bugbash_workflow\main\basecode'
+basecode_path = r'c:\Users\v-taotzhang\26_02_11\Bugbash_workflow\grok-fast\basecode'
 if basecode_path not in sys.path:
     sys.path.insert(0, basecode_path)
 
