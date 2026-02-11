@@ -97,5 +97,23 @@ class TestDataframeSession(DataFrameSQLValidator):
         expected = "INSERT INTO new_table SELECT `table`.`cola` AS `cola`, `table`.`colb` AS `colb` FROM `table` AS `table`"
         self.compare_sql(df, expected)
 
+    def test_sql_unaliased_aggregates(self):
+        query = "SELECT MAX(col) FROM (SELECT 1 AS col) t"
+        # Should not raise and resulting SQL should include MAX(col)
+        df = self.spark.sql(query)
+        sql_out = df.sql(pretty=False, optimize=False)[0]
+        self.assertIn("MAX(col)", sql_out)
+
+    def test_sql_unaliased_min_and_expression(self):
+        query_min = "SELECT MIN(col) FROM (SELECT 1 AS col) t"
+        df_min = self.spark.sql(query_min)
+        sql_out_min = df_min.sql(pretty=False, optimize=False)[0]
+        self.assertIn("MIN(col)", sql_out_min)
+
+        query_expr = "SELECT a + b FROM (SELECT 1 AS a, 2 AS b) t"
+        df_expr = self.spark.sql(query_expr)
+        sql_out_expr = df_expr.sql(pretty=False, optimize=False)[0]
+        self.assertIn("a + b", sql_out_expr)
+
     def test_session_create_builder_patterns(self):
         self.assertEqual(SparkSession.builder.appName("abc").getOrCreate(), SparkSession())

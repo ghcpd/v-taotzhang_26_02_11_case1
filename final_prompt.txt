@@ -1,0 +1,12 @@
+Some valid Spark SQL queries fail when executed through the dataframe API in sqlglot.
+
+In particular, when a SELECT statement includes aggregate functions without aliases (like `SELECT MAX(col)` or `SELECT MIN(col)`), the dataframe API's `spark.sql()` method throws a ParseError saying "No expression was parsed from ''". This doesn't match Spark's actual behavior where aliases are optional, and breaks users trying to execute these queries through the dataframe interface.
+
+Your goal is to fix the dataframe session module so these queries work correctly, without breaking existing functionality.
+
+A test script already exists and currently demonstrates the failure. You can reproduce with:
+
+```bash
+python testcase/bug_reproduction_demo_v2.py
+```
+Also include a README.md describing what you changed and why, and make sure you run the tests locally and confirm everything passes before submitting.

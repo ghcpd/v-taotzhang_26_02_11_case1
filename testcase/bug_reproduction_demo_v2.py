@@ -1,7 +1,8 @@
 import os
 import sys
 
-basecode_path = r'c:\Users\v-taotzhang\26_02_11\Bugbash_workflow\main\basecode'
+basecode_path = os.path.join(os.path.dirname(__file__), "..", "basecode")
+basecode_path = os.path.abspath(basecode_path)
 if basecode_path not in sys.path:
     sys.path.insert(0, basecode_path)
 
@@ -15,4 +16,6 @@ try:
     df = spark.sql(test_sql)
     print(f"✓ Pass")
 except Exception as e:
+    import traceback
+    traceback.print_exc()
     print(f"✗ Failed: {type(e).__name__}: {e}")
