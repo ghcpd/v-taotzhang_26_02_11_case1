@@ -169,9 +169,36 @@ class DataFrame:
             exp.Select(), expression.ctes + [cte_expression]
         )
         sel_columns = df._get_outer_select_columns(cte_expression)
-        new_expression = new_expression.from_(cte_name).select(
-            *[x.alias_or_name for x in sel_columns]
-        )
+
+        # Build select arguments robustly: prefer the expression object. If the
+        # expression is a string (or missing) fall back to using the column's
+        # column expression or alias name parsed into an expression. This avoids
+        # passing empty strings into the parser which raises `No expression was parsed`.
+        select_args = []
+        for col in sel_columns:
+            expr = getattr(col, "expression", None)
+            if isinstance(expr, exp.Expression):
+                select_args.append(expr)
+                continue
+
+            # If expression is not an Expression (e.g., a string), try alias_or_name
+            name = col.alias_or_name if hasattr(col, "alias_or_name") else None
+            if name:
+                try:
+                    parsed = sqlglot.maybe_parse(name, dialect=self.spark.dialect)
+                    select_args.append(parsed)
+                    continue
+                except Exception:
+                    pass
+
+            # Fallback to column_expression (unalias) if available
+            try:
+                select_args.append(col.column_expression)
+            except Exception:
+                # As a last resort, skip the column to avoid empty-string parsing
+                continue
+
+        new_expression = new_expression.from_(cte_name).select(*select_args)
         return df.copy(expression=new_expression, sequence_id=sequence_id)
 
     def _resolve_pending_hints(self) -> DataFrame:

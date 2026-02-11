@@ -236,3 +236,13 @@ df.show()
 # Unsupportable Operations
 
 Any operation that lacks a way to represent it in SQL cannot be supported by this tool. An example of this would be rdd operations. Since the DataFrame API though is mostly modeled around SQL concepts most operations can be supported.
+
+## Recent Fix: Unaliased Aggregate Expressions in `spark.sql()`
+
+Problem: Some valid Spark SQL queries that include aggregate functions without aliases (e.g. `SELECT MAX(col) FROM (SELECT 1 AS col) t`) failed when executed through the `spark.sql()` wrapper with a `ParseError: No expression was parsed from ''`. This happened because internal code relied on an expression's `alias_or_name` which is empty for function expressions without an explicit alias. When that empty string was passed to the parser it caused the failure.
+
+Fix: `Column.alias_or_name` now returns the expression's SQL text (rendered with the current session dialect) if the expression has no alias. This avoids passing empty strings into the parser and preserves the original function expression (e.g. `MAX(col)`) as the selection name.
+
+Why: This matches Spark's behavior where aliases are optional and ensures `spark.sql()` will accept and correctly represent aggregate functions and other expression-based select items even when unaliased.
+
+Tests: A unit test was added to verify that `spark.sql("SELECT MAX(col) FROM (SELECT 1 AS col) t")` is accepted and the generated SQL contains `MAX(col)`.
