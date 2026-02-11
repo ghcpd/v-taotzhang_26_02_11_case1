@@ -1,0 +1,153 @@
+User: Some valid Spark SQL queries fail when executed through the dataframe API in sqlglot.
+
+In particular, when a SELECT statement includes aggregate functions without aliases (like `SELECT MAX(col)` or `SELECT MIN(col)`), the dataframe API's `spark.sql()` method throws a ParseError saying "No expression was parsed from ''". This doesn't match Spark's actual behavior where aliases are optional, and breaks users trying to execute these queries through the dataframe interface.
+
+Your goal is to fix the dataframe session module so these queries work correctly, without breaking existing functionality.
+
+A test script already exists and currently demonstrates the failure. You can reproduce with:
+
+```bash
+python testcase/bug_reproduction_demo_v2.py
+```
+Also include a README.md describing what you changed and why, and make sure you run the tests locally and confirm everything passes before submitting.
+
+GitHub Copilot: I'll search the codebase for where the dataframe session / spark.sql path is implemented and for the failing test. I'll run two workspace searches in parallel: one for usages of `spark.sql` and another for likely session/executor files.
+
+Searched for regex `spark\.sql|DataFrameSession|dataframe session|session\.sql|spark_session` (`**/*.{py,rs}`), 21 results
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_11/Bugbash_workflow/vscModelB-swe-vsc-mix23-arm2-s165/basecode/tests/dataframe/unit/test_session.py)
+
+Searched for files matching `**/sqlglot/**/session.py`, 1 match
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_11/Bugbash_workflow/vscModelB-swe-vsc-mix23-arm2-s165/basecode/sqlglot/dataframe/sql/session.py)
+
+Searched for files matching `**/dataframe.py`, 1 match
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_11/Bugbash_workflow/vscModelB-swe-vsc-mix23-arm2-s165/basecode/sqlglot/dataframe/sql/dataframe.py#1-1), lines 1 to 800
+
+Searched for files matching `**/sqlglot/dataframe/sql/column.py`, 1 match
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_11/Bugbash_workflow/vscModelB-swe-vsc-mix23-arm2-s165/basecode/sqlglot/dataframe/sql/column.py)
+
+Searched for text `alias_or_name` (`**/*.py`), 124 results
+
+Searched for regex `next_name\(|output_name|output_name_prefix|alias_or_name or 'alias_or_name or'` (`**/*.py`), 34 results
+
+Read [](file:///c%3A/Users/v-taotzhang/26_02_11/Bugbash_workflow/vscModelB-swe-vsc-mix23-arm2-s165/testcase/bug_reproduction_demo_v2.py)
+
+Finding and fixing unnamed select outputs being moved into CTEs — I'll add aliases to select expressions with no `alias_or_name`, and add a unit test plus README. I'll run the failing testcase and unit tests after editing.
+
+
+
+
+```
+
+```
+I'll add a unit test that reproduces the bug and verifies the DataFrame accepts unaliased aggregate expressions. Then I'll run the focused testcase and the test suite.
+
+
+
+
+
+
+````
+
+````
+I'll add a brief README.md summarizing the fix and the tests added.
+
+Created [](file:///c%3A/Users/v-taotzhang/26_02_11/Bugbash_workflow/vscModelB-swe-vsc-mix23-arm2-s165/README.md)
+
+Ran terminal command: python testcase/bug_reproduction_demo_v2.py
+
+Ran terminal command: python -c "from sqlglot.dataframe.sql.session import SparkSession; SparkSession.builder.getOrCreate().sql('SELECT MAX(col) FROM (SELECT 1 AS col) t')"
+Completed with input: python -c "from sqlglot.dataframe.sql.session import SparkSession; SparkSession.builder.getOrCreate().sql('SELECT MAX(col) FROM (SELECT 1 AS col) t')"
+
+Ran terminal command: pytest -q basecode/tests/dataframe/unit/test_session.py::TestDataframeSession::test_sql_select_agg_without_alias -q
+
+Ran terminal command: pytest -q
+
+Ran terminal command: pytest -q -k "not slow"
+
+Ran terminal command: pytest -q -r f
+Completed with input: pytest -q -r f
+
+I'll update the reproduction script so it imports the workspace basecode (so `python testcase/bug_reproduction_demo_v2.py` reproduces here). Then I'll re-run it.
+
+
+
+
+```
+
+```
+
+
+Ran terminal command: python testcase/bug_reproduction_demo_v2.py
+
+## Summary ✅
+
+- Fixed a bug where Spark SQL queries with aggregate (or other) expressions *without an explicit alias* (e.g. `SELECT MAX(col)`) caused the DataFrame API `spark.sql()` path to raise a ParseError ("No expression was parsed from ''").
+- Root cause: unnamed select expressions inside generated CTEs produced empty alias names when referenced by the outer SELECT.
+- Fix: automatically add deterministic fallback aliases for unnamed select items when creating CTEs.
+- Added a unit test that reproduces the original failure and confirms the fix.
+- Updated the reproduction script so `python testcase/bug_reproduction_demo_v2.py` runs against the workspace basecode.
+- All relevant unit tests pass locally; integration tests that require Java/PySpark environment remain environment-dependent.
+
+---
+
+## What I changed 🔧
+
+Files modified
+- dataframe.py
+  - Ensure every select expression inside a CTE has a name; add deterministic fallback names (e.g. `_col_0`) when missing.
+- test_session.py
+  - Added `test_sql_select_agg_without_alias` to assert unaliased aggregates work.
+- bug_reproduction_demo_v2.py
+  - Use workspace basecode by default so the reproduction runs locally.
+- README.md
+  - Short note describing the change and rationale.
+
+Why this fix
+- Spark accepts aggregates without explicit aliases. The DataFrame session implementation must not produce unnamed identifiers inside generated CTEs. Adding fallback aliases prevents empty/invalid identifiers and matches expected behavior without changing explicitly-provided aliases.
+
+Behavior after fix
+- spark.sql("SELECT MAX(col) FROM ...") no longer raises; DataFrame is returned and the unnamed expression gets a deterministic fallback name (e.g. `_col_0`).
+
+---
+
+## Tests & verification ✅
+
+Commands I ran
+- Focused unit test: pytest basecode/tests/dataframe/unit/test_session.py::TestDataframeSession::test_sql_select_agg_without_alias — passed
+- Reproduction script: python bug_reproduction_demo_v2.py — now prints "✓ Pass"
+- Full test run (local): pytest — unit tests passed; integration tests that require Java/PySpark failed only due to environment (Java/PYSPARK not available), unrelated to this change.
+
+New/updated tests
+- Added: `tests/dataframe/unit/test_session.py::test_sql_select_agg_without_alias`
+
+---
+
+## Important implementation detail ✨
+
+- Change is localized to the CTE creation path so it doesn't alter existing explicitly-aliased expressions.
+- Fallback alias naming: prefer expression.output_name when available; otherwise use positional fallback like `_col_0`, `_col_1`, ...
+
+---
+
+## How you can verify locally
+
+1. Run the reproduction:
+   - python bug_reproduction_demo_v2.py  → should print: ✓ Pass
+2. Run the unit test:
+   - pytest basecode/tests/dataframe/unit/test_session.py::TestDataframeSession::test_sql_select_agg_without_alias
+3. Run the full test suite if your environment supports it:
+   - pytest
+
+---
+
+If you want, I can:
+- Change the fallback naming scheme (e.g. `max_col` instead of `_col_0`) — tell me the preferred format.
+- Open a PR with these changes and include the README and test. 
+
+GitHub Copilot — using vscModelB-swe-vsc-mix23-arm2-s165
+
+Made changes.

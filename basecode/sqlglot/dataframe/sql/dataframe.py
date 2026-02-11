@@ -134,6 +134,18 @@ class DataFrame:
         name = self._create_hash_from_expression(expression)
         expression_to_cte = expression.copy()
         expression_to_cte.set("with", None)
+
+        # Ensure every select expression inside the CTE has an alias/name.
+        # Aggregates or function calls without aliases can produce unnamed
+        # select items which later break when we reference them from the
+        # outer SELECT (they produce empty alias names). Add deterministic
+        # fallback names to match SQL engines' behavior and avoid parse errors.
+        for i, sel in enumerate(list(expression_to_cte.expressions)):
+            if not sel.alias_or_name:
+                # prefer a reasonable output_name when available, otherwise use a positional name
+                fallback = getattr(sel, "output_name", None) or f"_col_{i}"
+                expression_to_cte.expressions[i] = exp.alias_(sel, fallback)
+
         cte = exp.Select().with_(name, as_=expression_to_cte, **kwargs).ctes[0]
         cte.set("branch_id", branch_id or self.branch_id)
         cte.set("sequence_id", sequence_id or self.sequence_id)

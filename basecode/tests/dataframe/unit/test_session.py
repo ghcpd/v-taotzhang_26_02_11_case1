@@ -97,5 +97,14 @@ class TestDataframeSession(DataFrameSQLValidator):
         expected = "INSERT INTO new_table SELECT `table`.`cola` AS `cola`, `table`.`colb` AS `colb` FROM `table` AS `table`"
         self.compare_sql(df, expected)
 
+    def test_sql_select_agg_without_alias(self):
+        query = "SELECT MAX(col) FROM (SELECT 1 AS col) t"
+        # should not raise and should produce a selectable DataFrame
+        df = self.spark.sql(query)
+        # unnamed aggregate should receive a deterministic fallback name
+        self.assertEqual(df.columns, ["_col_0"])
+        # generated SQL should still contain the aggregate
+        self.assertIn("MAX(", df.sql(pretty=False)[0])
+
     def test_session_create_builder_patterns(self):
         self.assertEqual(SparkSession.builder.appName("abc").getOrCreate(), SparkSession())
